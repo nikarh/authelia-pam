@@ -83,12 +83,13 @@ Release archives come in two flavours, both using [ureq] (a small blocking HTTP 
 | Archive | TLS | Runs on | Size, x86_64 (v0.1.7 → now) |
 |---|---|---|---|
 | `*-linux-gnu-*-openssl` | the system's OpenSSL (native-tls), linked dynamically: needs `libssl.so.3` | glibc distributions | 6.4 MB → 0.7 MB |
-| `*-linux-gnu-*-rustls` | rustls with ring, statically linked | glibc distributions without OpenSSL 3 | 1.6 MB → 1.6 MB |
-| `*-linux-musl-*-rustls` | rustls with ring, statically linked | anywhere, e.g. Alpine-based containers | 1.7 MB → 1.6 MB (aarch64: 1.43 → 1.36 MB) |
+| `*-linux-gnu-*-rustls` | rustls with aws-lc-rs, statically linked | glibc distributions without OpenSSL 3 | 1.6 MB → 2.4 MB |
+| `*-linux-musl-*-rustls` | rustls with aws-lc-rs, statically linked | anywhere, e.g. Alpine-based containers | 1.7 MB → 2.5 MB (aarch64: 1.43 → 1.86 MB) |
 
 The OpenSSL build used to carry a copy of OpenSSL; it now uses the system's, which is why it is small. A static build
-has to carry its TLS: rustls with ring is about 500 kB of it. All builds use `opt-level = "z"` (smaller than `"s"`),
-LTO, one codegen unit, `panic = "abort"` and stripped symbols.
+has to carry its TLS: rustls with aws-lc-rs is about 1.3 MB of it, about 800 kB more than with ring, which has no
+post-quantum key exchange (aws-lc-rs offers X25519MLKEM768 first). All builds use `opt-level = "z"` (smaller than
+`"s"`), LTO, one codegen unit, `panic = "abort"` and stripped symbols.
 
 The certificate of Authelia is always verified against the system's certificate authorities (OpenSSL's own paths,
 or the platform verifier with rustls); `SSL_CERT_FILE` points both at another bundle, e.g. a private CA.
