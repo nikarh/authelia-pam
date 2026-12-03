@@ -3,7 +3,8 @@ targets = [
     "x86_64-unknown-linux-gnu",
     "aarch64-unknown-linux-gnu",
 ]
-all-features = false
+# Both TLS features: the releases are built with each of them.
+all-features = true
 no-default-features = false
 
 [output]
@@ -18,7 +19,8 @@ yanked = "deny"
 [licenses]
 version = 2
 private = { ignore = true }
-allow = ["MIT", "Apache-2.0"]
+# ISC and BSD-3-Clause: rustls, aws-lc-rs and their dependencies; Unicode-3.0: unicode-ident (build time).
+allow = ["MIT", "Apache-2.0", "ISC", "BSD-3-Clause", "Unicode-3.0"]
 confidence-threshold = 0.9
 
 [bans]
