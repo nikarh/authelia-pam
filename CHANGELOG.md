@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-04
+### Details
+#### Changed
+- Releases publish signed SHA256SUMS (#32) by @nikarh in #32
+- Bump the cargo-minor-patch group with 3 updates (#33) by @dependabot[bot] in #33
+- Bump the cargo-minor-patch group with 6 updates (#34) by @dependabot[bot] in #34
+- Bump walkdir from 2.5.0 to 2.5.1 in the cargo-minor-patch group (#35) by @dependabot[bot] in #35
+
+#### Fixed
+- Use aws-lc-rs for rustls's cryptography instead of ring (#36) by @nikarh in #36
+
+
 ## [0.2.0] - 2026-11-11
 ### Details
 #### Changed
