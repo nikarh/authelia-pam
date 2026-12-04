@@ -82,7 +82,7 @@ fn agent() -> Agent {
     let tls = TlsConfig::builder().root_certs(RootCerts::PlatformVerifier);
     #[cfg(feature = "rustls")]
     let tls = tls.unversioned_rustls_crypto_provider(std::sync::Arc::new(
-        rustls::crypto::ring::default_provider(),
+        rustls::crypto::aws_lc_rs::default_provider(),
     ));
     #[cfg(feature = "openssl")]
     let tls = tls.provider(ureq::tls::TlsProvider::NativeTls);

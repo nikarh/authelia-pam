@@ -8,13 +8,13 @@ license = "MIT OR Apache-2.0"
 # TLS through the system's OpenSSL (native-tls), linked dynamically, with the system's certificate authorities: the
 # binary carries no TLS of its own. For glibc systems.
 openssl = ["ureq/native-tls-no-default"]
-# TLS through rustls (ring), statically linked, with the system's certificate authorities (platform verifier). For
-# static musl builds that must run anywhere.
+# TLS through rustls (aws-lc-rs), statically linked, with the system's certificate authorities (platform verifier).
+# For static musl builds that must run anywhere.
 rustls = ["ureq/rustls-no-provider", "ureq/platform-verifier", "dep:rustls"]
 
 [dependencies]
 ureq = { version = "3.5.1", default-features = false }
-rustls = { version = "0.23.46", optional = true, default-features = false, features = ["ring"] }
+rustls = { version = "0.23.48", optional = true, default-features = false, features = ["aws-lc-rs"] }
 pico-args = "0.5.0"
 serde_json = "1.0.154"
 
