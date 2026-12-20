@@ -1,8 +1,12 @@
-name: Dependabot auto-merge
+name: Auto-merge
+
+# Merges Dependabot's pull requests once every required check is green, so nobody has to.
+# Not its GitHub Actions updates: those wait for a review by hand.
+# Runs when CI finishes on a pull request, and every 6 hours in case a run was missed.
 
 on:
   workflow_run:
-    workflows: ["Check"]
+    workflows: ["CI"]
     types: [completed]
   schedule:
     - cron: '30 */6 * * *'
@@ -15,14 +19,15 @@ permissions:
   actions: write
 
 concurrency:
-  group: dependabot-auto-merge
+  group: auto-merge
   cancel-in-progress: false
 
 jobs:
   merge:
     name: Merge green Dependabot PRs
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.event != 'push' }}
-    runs-on: ubuntu-latest
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - name: Merge green Dependabot PRs
         env:
@@ -30,21 +35,21 @@ jobs:
           # as a fallback if GITHUB_TOKEN is refused for workflow file changes.
           GH_TOKEN: ${{ secrets.DEPENDABOT_MERGE_TOKEN || github.token }}
           GH_REPO: ${{ github.repository }}
+          # The same as the required checks of the main branch ruleset.
           REQUIRED_CHECKS: |
-            Check
-            Build for x86_64-unknown-linux-gnu
-            Build for aarch64-unknown-linux-gnu
-            Build for x86_64-unknown-linux-musl
-            Build for aarch64-unknown-linux-musl
+            fmt, lint, tests
+            dependency audit
+            integration
+            dependency review
         run: |
           set -euo pipefail
 
-          prs=$(gh pr list --author 'app/dependabot' --state open --base main \
-            --json number,headRefOid,isDraft,mergeable,mergeStateStatus,headRefName)
+          prs=$(gh pr list --state open --base main \
+            --json number,headRefOid,isDraft,mergeable,mergeStateStatus,author,headRefName)
 
           # Not Dependabot's GitHub Actions updates: actions run next to the release secrets, so they are merged
           # by hand after a look.
-          jq -c '.[] | select(.isDraft | not)
+          jq -c '.[] | select(.isDraft | not) | select(.author.login == "app/dependabot")
             | select(.headRefName | startswith("dependabot/github_actions/") | not)' <<<"$prs" | while IFS= read -r pr; do
             number=$(jq -r .number <<<"$pr")
             sha=$(jq -r .headRefOid <<<"$pr")
@@ -53,18 +58,7 @@ jobs:
             echo "::group::PR #$number ($sha, mergeable=$mergeable, state=$state)"
 
             if [[ "$mergeable" == "CONFLICTING" || "$state" == "DIRTY" ]]; then
-              echo "Has conflicts; Dependabot rebases conflicting PRs itself."
-              echo "::endgroup::"
-              continue
-            fi
-
-            # The main ruleset requires PRs to be up to date before merging.
-            if [[ "$state" == "BEHIND" ]]; then
-              echo "Behind main; rebasing and re-running checks."
-              head=$(gh pr view "$number" --json headRefName -q .headRefName)
-              # Pushes made with GITHUB_TOKEN don't trigger pull_request workflows.
-              gh pr update-branch "$number" --rebase && gh workflow run main.yaml --ref "$head" \
-                || echo "::warning::Failed to update PR #$number"
+              echo "Has conflicts; Dependabot rebases it itself."
               echo "::endgroup::"
               continue
             fi
@@ -94,7 +88,7 @@ jobs:
             echo "All checks green, merging."
             if gh pr merge "$number" --squash --match-head-commit "$sha"; then
               # Merges made with GITHUB_TOKEN don't trigger push workflows.
-              gh workflow run main.yaml --ref main
+              gh workflow run ci.yml --ref main
             else
               echo "::warning::Failed to merge PR #$number"
             fi

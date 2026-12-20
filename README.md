@@ -1,7 +1,7 @@
 # 🔑 authelia-pam
 
 [![MIT/Apache 2.0](https://img.shields.io/badge/license-MIT%2FApache-blue.svg)](https://github.com/nikarh/authelia-pam#license)
-[![GitHub Workflow Status (with event)](https://img.shields.io/github/actions/workflow/status/nikarh/authelia-pam/main.yaml)](https://github.com/nikarh/authelia-pam/actions/workflows/main.yaml)
+[![GitHub Workflow Status (with event)](https://img.shields.io/github/actions/workflow/status/nikarh/authelia-pam/ci.yml)](https://github.com/nikarh/authelia-pam/actions/workflows/ci.yml)
 [![Current Release](https://img.shields.io/github/release/nikarh/authelia-pam.svg)](https://github.com/nikarh/authelia-pam/releases)
 [![Release RSS Feed](https://img.shields.io/badge/rss-releases-ffa500?logo=rss)](https://github.com/nikarh/authelia-pam/releases.atom)
 [![Main Commits RSS Feed](https://img.shields.io/badge/rss-commits-ffa500?logo=rss)](https://github.com/nikarh/authelia-pam/commits/main.atom)
@@ -13,7 +13,8 @@ A [pam-exec] plugin that uses of [Authelia] as an authentication and authorizati
 This project is a binary that uses [Authelia HTTP API] to check username, password and permissions.
 Note that this project does not support 2FA, since PAM does not provide a sensible way to input 2FA code for the user.
 
-The binary exits with 0 for successful authentication and with 1 for unsuccessful.
+The binary exits with 0 for successful authentication and with 1 for unsuccessful; `authelia-pam --version` prints
+its version.
 In order to run the binary you must provide a number of command line arguments:
 
 ```sh
@@ -98,17 +99,21 @@ or the platform verifier with rustls); `SSL_CERT_FILE` points both at another bu
 
 ## Verifying downloads
 
-Each release has `SHA256SUMS` for its archives, signed with the release key
+Each release has `SHA256SUMS` for its archives and their SBOMs (`<archive>.spdx.json`), signed with the release key
 ([`docs/signing-key.asc`](docs/signing-key.asc), ed25519,
 `7701 6003 25A7 3B03 AAF8  46B5 67EA 2DE5 86B9 C3A2`, expires 2029-11-10):
 
 ```sh
-tag=v0.2.0 file=authelia-pam-x86_64-unknown-linux-musl-$tag-rustls.tar.gz
+tag=v0.3.0 file=authelia-pam-x86_64-unknown-linux-musl-$tag-rustls.tar.gz
 base=https://github.com/nikarh/authelia-pam/releases/download/$tag
 curl -fLO "$base/$file" -fLO "$base/SHA256SUMS" -fLO "$base/SHA256SUMS.asc"
 curl -fsSL https://raw.githubusercontent.com/nikarh/authelia-pam/main/docs/signing-key.asc | gpg --import
 gpg --verify SHA256SUMS.asc SHA256SUMS && sha256sum --check --ignore-missing SHA256SUMS
 ```
+
+Each archive also has a GitHub attestation of where it was built, and of its SBOM:
+`gh attestation verify "$file" --repo nikarh/authelia-pam`. The `latest` pre-release has the same files, built from
+`main` on every change (`tag=latest`). See [docs/releasing.md](docs/releasing.md).
 
 ## Behaviour and limits
 
