@@ -1,0 +1,127 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  check:
+    name: fmt, lint, tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The toolchain (with clippy and rustfmt) comes from rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install: false
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      # rustfmt, clippy and unit tests with each TLS feature; every action pinned to a commit and allowed
+      # (.github/allowed-actions.txt).
+      - run: mise run ci
+
+  deny:
+    name: dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # cargo-deny's release binary, at the version mise.toml pins (the same as `mise run deny`), checksum verified.
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: cargo-deny
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      # Licenses, advisories, banned crates and sources, of both TLS features' dependencies.
+      - run: cargo deny --all-features check
+
+  # Both TLS providers against a real Authelia in Docker (tests/authelia.rs): every kind of access rule, odd and hostile
+  # usernames and passwords. Authelia starts in a few seconds; the cases run in parallel.
+  integration:
+    name: integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Pull Authelia
+        run: docker pull "$(cat tests/authelia/image)"
+      - name: With OpenSSL (dynamically linked)
+        run: cargo test --locked --features openssl --test authelia -- --ignored
+      - name: With rustls
+        run: cargo test --locked --features rustls --test authelia -- --ignored
+
+  # The release builds, as Publish makes them (scripts/package.sh), sharing its caches.
+  build:
+    name: Build (${{ matrix.target }}, ${{ matrix.provider }})
+    strategy:
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-gnu, provider: openssl }
+          - { target: x86_64-unknown-linux-gnu, provider: rustls }
+          - { target: aarch64-unknown-linux-gnu, provider: openssl }
+          - { target: aarch64-unknown-linux-gnu, provider: rustls }
+          - { target: x86_64-unknown-linux-musl, provider: rustls }
+          - { target: aarch64-unknown-linux-musl, provider: rustls }
+    # Each on a runner of its architecture: the glibc builds link the runner's OpenSSL 3, and every binary's --version
+    # is checked.
+    runs-on: ${{ startsWith(matrix.target, 'aarch64') && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The version is numbered by the commits up to it, as for a build of main.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Version suffix
+        id: version
+        run: echo "suffix=-dev.$(git rev-list --count HEAD)+${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+      - run: rustup toolchain install
+      - name: OpenSSL headers
+        if: matrix.provider == 'openssl'
+        run: sudo apt-get install -y --no-install-recommends libssl-dev pkg-config
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.target }}-${{ matrix.provider }}-${{ hashFiles('mise.toml', 'scripts/package.sh') }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: syft
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      - run: mise run package ${{ matrix.target }} ${{ matrix.provider }} latest
+        env:
+          AUTHELIA_PAM_VERSION_SUFFIX: ${{ steps.version.outputs.suffix }}
+      - name: The archive is flat and has what the README says
+        run: |
+          set -euo pipefail
+          archive=out/authelia-pam-${{ matrix.target }}-latest-${{ matrix.provider }}.tar.gz
+          expected=$(printf '%s\n' authelia-pam README.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE | sort)
+          test "$(tar -tzf "$archive" | sort)" = "$expected"
+          mkdir unpacked && tar -xzf "$archive" -C unpacked
+          test "$(stat -c %a unpacked/authelia-pam)" = 755
+          unpacked/authelia-pam --version
