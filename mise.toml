@@ -1,0 +1,47 @@
+# Development tools and tasks. Rust itself comes from rust-toolchain.toml.
+[tools]
+git-cliff = "2.14.2"
+cargo-deny = "0.22.3"
+# The SBOMs (SPDX) of the release archives.
+syft = "1.57.2"
+
+[tasks.fmt]
+run = "cargo fmt"
+
+[tasks.lint]
+description = "rustfmt check and clippy, with each TLS feature"
+run = [
+  "cargo fmt --check",
+  "cargo clippy --locked --all-targets --features openssl",
+  "cargo clippy --locked --all-targets --features rustls",
+]
+
+[tasks.test]
+description = "Unit tests, with each TLS feature"
+run = ["cargo test --locked --features openssl", "cargo test --locked --features rustls"]
+
+[tasks.deny]
+description = "Audit dependencies: advisories, licenses, duplicates, sources"
+run = "cargo deny --all-features check"
+
+[tasks.ci]
+description = "What CI's check job runs: lint, unit tests, and that every action is pinned and allowed"
+depends = ["lint", "test"]
+run = "scripts/check-actions.sh"
+
+[tasks.check]
+description = "Format check, clippy, unit tests and the dependency audit"
+depends = ["ci", "deny"]
+
+[tasks.integration]
+description = "Both TLS features against a real Authelia in a container (Docker or Podman, CONTAINER_ENGINE)"
+run = [
+  "cargo test --locked --features openssl --test authelia -- --ignored",
+  "cargo test --locked --features rustls --test authelia -- --ignored",
+]
+
+[tasks.package]
+description = "A release build and its archive in out/: mise run package <target> <openssl|rustls> <tag>"
+tools = { zig = "0.17.1", "github:rust-cross/cargo-zigbuild" = "0.24.1", "github:rust-secure-code/cargo-auditable" = "0.7.8" }
+run = "scripts/package.sh"
+
