@@ -99,6 +99,10 @@ fn agent() -> Agent {
 
 fn run() -> Result<Option<String>, Error> {
     let mut args = pico_args::Arguments::from_env();
+    if args.contains(["-V", "--version"]) {
+        println!("authelia-pam {}", env!("AUTHELIA_PAM_VERSION"));
+        return Ok(None);
+    }
     // URL to Authelia
     let authelia_url: String = args.value_from_str("--authelia-url")?;
     // A URL protected by Authelia whose access control rules decide who may log in
